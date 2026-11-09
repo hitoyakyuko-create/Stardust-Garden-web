@@ -95,6 +95,7 @@ function draw(){
 }
 
 // 今、下の詳細欄に出す対象（タップして調べたもの→なければ選択中の味方）
+let skOpen=false,skFor=null;   // skOpen＝スキル一覧を開いているか、skFor＝その一覧がどの対象のものか
 const cur=()=>{const all=[...U,...F,...E,...B];return all.includes(insp)?insp:(all.includes(sel)?sel:null);};
 // マップ右の行動順（上が「動かすキャラ／敵」、下がNEXT）。今は 味方→フラグメント→敵 の順で、AGIが高い順
 function queue(){
@@ -125,6 +126,7 @@ function ui(){
   sp=u?'<div class="bar sp"><i style="width:'+pc(a.sp,a.spMax)+'%"></i><b>'+a.sp+'</b></div>':'<div class="bar nb"></div>';
   return '<div class="pc'+(a===sel?' on':'')+(u||ctl(a)?'':' off')+'" data-k="'+i+'"><div class="ic"'+(u?'':' style="background:'+C.fragOn+'"')+'>'+ico+'</div><div class="bs"><div class="bar"><i style="width:'+pc(a.hp,mh)+'%"></i><b>'+Math.ceil(a.hp)+'</b></div>'+sp+'</div></div>';}).join('');
  const o=cur();
+ if(o!==skFor){skOpen=false;skFor=o;}   // 別の対象に切り替えたら一覧は閉じる
  if(!o){$('pic').innerHTML='';$('stat').innerHTML='<div class="mt">マップの味方・敵をタップすると、ここに詳細が出ます</div>';$('state').innerHTML='';$('skills').innerHTML='';return;}
  const u=o.type=='U',e=o.type=='E',f=o.type=='F',col=e?(o.boss?C.boss:C.enemy):f?C.fragOn:u?C.unit:'#e0a030';
  $('pic').innerHTML=(u&&SPR[o.sprite]&&SPR[o.sprite].r.ok?'<img src="'+o.sprite+'_r.png">':'<div class="big" style="background:'+col+(e?';color:#fff':'')+'">'+(u?o.n:f?'★':e?o.nm[0]:o.k[0])+'</div>')+'<div class="nm">'+o.nm+'</div>';
@@ -137,5 +139,5 @@ function ui(){
  const bf=(o.buf||[]).map(b=>(b.def?'DEF '+Math.round(b.def*100)+'%':'AGI '+Math.round(b.agi*100)+'%')+'（残り'+b.t+'ターン）');
  if(o.dot)bf.push('継続ダメージ '+o.dot.v+'（残り'+o.dot.t+'ターン）');
  $('state').innerHTML=bf.length?bf.map(t=>'<div>'+t+'</div>').join(''):'<div class="mt">なし</div>';
- $('skills').innerHTML=u?o.skills.map((s,i)=>'<div class="sk'+(o.skill===s?' on':'')+(o.sp<s.cost?' off':'')+'" data-i="'+i+'"><b>'+s.name+'</b><small>'+(s.elem=='auto'?'自動':s.elem)+'　威力'+s.power+'　SP'+s.cost+'　射程'+s.range+'　'+SH[s.shape||'single']+'</small></div>').join(''):'<div class="mt">なし</div>';
+ $('skills').innerHTML=u?'<button class="skb" data-sb="1">スキル：'+o.skill.name+(skOpen?' ▲':' ▼')+'</button>'+(skOpen?o.skills.map((s,i)=>'<div class="sk'+(o.skill===s?' on':'')+(o.sp<s.cost?' off':'')+'" data-i="'+i+'"><b>'+s.name+'</b><small>'+(s.elem=='auto'?'自動':s.elem)+'　威力'+s.power+'　SP'+s.cost+'　射程'+s.range+'　'+SH[s.shape||'single']+'</small></div>').join(''):''):'<div class="mt">なし</div>';
 }

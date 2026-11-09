@@ -24,9 +24,10 @@ cv.onpointercancel=()=>{pd=null;};
 btn('party').onclick=e=>{const c=e.target.closest('[data-k]');if(!c||busy||over)return;const a=[...U,...F][+c.dataset.k];if(!a)return;
  if(a.type=='U'||ctl(a)){sel=a;mode='m';}insp=a;draw();};
 // 詳細欄のスキルをタップ＝技を切り替える（行動先を決めたあとなら、そのまま対象選びへ）
-btn('skills').onclick=e=>{const r=e.target.closest('[data-i]');if(!r||busy||over)return;const o=cur();if(!o||o.type!='U')return;
+btn('skills').onclick=e=>{if(e.target.closest('[data-sb]')){skOpen=!skOpen;draw();return;}   // 「スキル」ボタン＝一覧の開閉
+ const r=e.target.closest('[data-i]');if(!r||busy||over)return;const o=cur();if(!o||o.type!='U')return;
  const i=+r.dataset.i,s=o.skills[i];if(!s||o.sp<s.cost)return;
- o.skill=s;o.skillIdx=i;if(o===sel&&mode=='a')mode='s';draw();};
+ o.skill=s;o.skillIdx=i;skOpen=false;if(o===sel&&mode=='a')mode='s';draw();};
 btn('cm').onclick=()=>{const t=sel||U[0];if(t){camX=cc(Math.round(t.x-VW/2+.5),W-VW);camY=cc(Math.round(t.y-VH/2+.5),H-VH);}draw();};
 btn('sk').onclick=()=>{if(sel&&sel.type=='U'&&mode=='a'&&sel.sp>=cost(sel))mode='s';draw();};
 btn('tk').hidden=!DATA.debugShot;if(DATA.debugShot)btn('tk').textContent=DATA.debugShot.name;
@@ -45,14 +46,34 @@ function showDay(){
  btn('st').textContent=v.st;btn('dayTitle').textContent=v.title;btn('dayText').textContent=v.text;
  const box=btn('dayBtns');box.innerHTML='';
  // バトルへ移ったときは日常画面に戻さない
-  for(const r of (v.rows||[])){   // 数を増減する行（星屑の振り分け用）
-  const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0';
-  const lb=document.createElement('span');lb.textContent=r.label;lb.style.flex='1';
-  const mk=(t,f,off)=>{const e=document.createElement('button');e.textContent=t;e.disabled=!!off;e.onclick=()=>{f();showDay();};return e;};
-  const vl=document.createElement('span');vl.textContent=r.val;vl.style.cssText='min-width:2em;text-align:center';
-  row.append(lb,mk('−',r.minus,r.minusOff),vl,mk('＋',r.plus,r.plusOff));box.appendChild(row);
- }
+ if(v.dist)renderDist(box);
  for(const b of v.btns){const e=document.createElement('button');e.textContent=b.l;e.disabled=!!b.off;e.onclick=()=>{b.f();if(btn('battle').hidden)showDay();};box.appendChild(e);}
+}
+// ===== 星屑の振り分け画面（カード＋スライダー＋ボタン）=====
+let memOpen=false;   // 「記憶」カードを開いているか（画面だけの状態）
+function renderDist(box){
+ const mk=(t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e;},ups=[];   // ups＝画面の数字を最新にする関数の一覧
+ const head=mk('div','dh'),bar=mk('div','dbar'),fill=mk('i');bar.appendChild(fill);box.append(head,bar);
+ const upd=()=>{const rem=distRemain();head.textContent='星屑 '+SV.star+'　未振り分け '+rem;fill.style.width=SV.star?((SV.star-rem)/SV.star*100)+'%':'0%';ups.forEach(f=>f());};
+ // 1項目ぶんの操作：スライダーと −10／−1／＋1／＋10（持っている星屑を超えないよう自動で止まる）
+ const ctl=(x,into)=>{
+  const set=n=>{n=Math.max(0,Math.min(n,x.get()+distRemain()));x.add(n-x.get());upd();};
+  const sl=mk('input','dsl');sl.type='range';sl.min=0;sl.max=SV.star;sl.step=1;sl.oninput=()=>set(+sl.value);sl.onchange=()=>saveGame();
+  const row=mk('div','dbt'),v=mk('b','dv'),b=(t,d)=>{const e=mk('button');e.textContent=t;e.onclick=()=>{set(x.get()+d);saveGame();};return e;};
+  row.append(b('−10',-10),b('−1',-1),v,b('＋1',1),b('＋10',10));into.append(sl,row);
+  ups.push(()=>{sl.value=x.get();v.textContent=x.get();});
+ };
+ for(const x of distBuckets()){
+  const c=mk('div','dc'),t=mk('div','dt'),nm=mk('b'),ft=mk('span'),ds=mk('div','dd');nm.textContent=x.l;ds.textContent=x.desc||'';t.append(nm,ft);c.append(t,ds);
+  if(x.kids){
+   const kb=mk('div');kb.hidden=!memOpen;t.style.cursor='pointer';
+   t.onclick=()=>{memOpen=!memOpen;kb.hidden=!memOpen;upd();};
+   for(const k of x.kids){const kc=mk('div','dkc'),kt=mk('div','dt'),kn=mk('b'),kf=mk('span');kn.textContent=k.l;kt.append(kn,kf);kc.appendChild(kt);ctl(k,kc);ups.push(()=>{kf.textContent=k.total()+' → '+(k.total()+k.get());});kb.appendChild(kc);}
+   c.appendChild(kb);ups.push(()=>{ft.textContent='配分 '+x.kids.reduce((s,k)=>s+k.get(),0)+(memOpen?' ▲':' ▼');});
+  }else{ctl(x,c);ups.push(()=>{ft.textContent=x.total()+(x.sfx||'')+' → '+(x.total()+x.get())+(x.sfx||'');});}
+  box.appendChild(c);
+ }
+ upd();
 }
 function newGame(){SV=newSave();showDay();}
 function startBattle(){show(true);btn('dawn').hidden=true;init(SV);}   // 夜のバトル（前日からの持ち越し付き）

@@ -232,7 +232,8 @@ function dayView(){
  switch(SV.step){
  case 'ev':return{st,title:hd,text:D.slotEvents[SV.slot],btns:[{l:'次へ',f:go('sel')}]};
  case 'sel':return{st,title:hd+'：行動を選ぶ',text:'どこへ向かう？',
-  btns:[...D.commands.map(c=>({l:c.nm,f:()=>{SV.msg=applyCmd(c);SV.step='act';}})),{l:'防衛準備',f:go('prep')}]};
+  btns:[...D.commands.map(c=>({l:c.nm,f:()=>{SV.msg=applyCmd(c);SV.step='act';}})),{l:'防衛準備',f:go('prep')},
+   {l:'星屑の振り分け',off:SV.star<=0,f:go('dist',()=>{SV.draft={res:0,mpU:0,mpF:0,mem:zeroMem()};SV.distFrom='sel';})}]};   // バトル中以外ならいつでも（行動は消費しない）
  case 'prep':{const T=DATA.buildingTypes;
   return{st,title:'防衛準備：種類を選ぶ',text:SV.msg||'建てる防衛機関を選んでください（行動は消費しない）',
   btns:[...Object.keys(T).map(k=>({l:k+'（'+bcost(k)+'pt）',off:SV.pt<bcost(k)||!freeSlots().length,f:()=>{SV.pend=k;SV.msg='';SV.step='prep2';}})),
@@ -243,11 +244,9 @@ function dayView(){
   if(SV.slot<D.slots.length-1){SV.slot++;SV.step='ev';}else SV.step='night';}}]};
  case 'night':return{st,title:SV.day+'日目 夜',text:'敵が近づいてくる…',btns:[{l:'防衛バトル開始',f:startBattle}]};
  case 'clear':return{st,title:SV.day+'日目 終了',text:'夜を守り抜いた。星屑を'+DATA.day.starPerNight+'手に入れた。街HP'+SV.city+'、防衛機関'+SV.B.length+'基。',
-  btns:[{l:'星屑を振り分ける',f:go('dist',()=>{SV.draft={res:0,mpU:0,mpF:0,mem:zeroMem()};})}]};
- case 'dist':{const b=distBuckets(),rem=distRemain();
-  return{st,title:'星屑の振り分け',text:'星屑'+SV.star+'（未振り分け'+rem+'）。資源→防衛機関のポイント、ユニット強化→ユニットの強化、フラグメント強化→フラグメントの個体数・属性・強化、記憶→ユニットのストーリー。残りは持ち越せます。',
-  rows:b.map(x=>({label:x.l+'　計'+x.total(),val:x.get(),minus:()=>{if(x.get()>0)x.add(-1);},plus:()=>{if(distRemain()>0)x.add(1);},minusOff:x.get()<=0,plusOff:rem<=0})),
-  btns:[{l:'確定',f:distConfirm}]};}
+  btns:[{l:'星屑を振り分ける',f:go('dist',()=>{SV.draft={res:0,mpU:0,mpF:0,mem:zeroMem()};SV.distFrom='clear';})}]};
+ case 'dist':return{st,title:'星屑の振り分け',text:'スライダーか ± ボタンで振り分けます。使わない分は持ち越せます。',dist:true,
+  btns:[{l:'リセット',f:()=>{SV.draft={res:0,mpU:0,mpF:0,mem:zeroMem()};}},...(SV.distFrom=='sel'?[{l:'戻る',f:go('sel')}]:[]),{l:'確定',f:distConfirm}]};
  case 'lose':return{st,title:'ゲームオーバー',text:'街を守れなかった…',btns:[{l:'最初から',f:newGame}]};
  default:return{st,title:'試作ここまで',text:D.days+'日間を守り切った！',btns:[{l:'最初から',f:newGame}]};
  }
@@ -285,10 +284,10 @@ function loadGame(){
 function distBuckets(){
  const D=SV.draft;
  return[
-  {l:'資源（防衛機関）',get:()=>D.res,add:n=>{D.res+=n;},total:()=>SV.pt+'pt'},
-  {l:'ユニット強化',get:()=>D.mpU,add:n=>{D.mpU+=n;},total:()=>SV.mpU},
-  {l:'フラグメント強化',get:()=>D.mpF,add:n=>{D.mpF+=n;},total:()=>SV.mpF},
-  ...DATA.units.map(u=>({l:'記憶：'+u.nm,get:()=>D.mem[u.nm]||0,add:n=>{D.mem[u.nm]=(D.mem[u.nm]||0)+n;},total:()=>SV.mem[u.nm]||0}))
+  {l:'資源（防衛機関）',desc:'防衛機関を建てるポイント',sfx:'pt',get:()=>D.res,add:n=>{D.res+=n;},total:()=>SV.pt},
+  {l:'ユニット強化',desc:'ユニットのステータス強化',get:()=>D.mpU,add:n=>{D.mpU+=n;},total:()=>SV.mpU},
+  {l:'フラグメント強化',desc:'個体数・属性・強化',get:()=>D.mpF,add:n=>{D.mpF+=n;},total:()=>SV.mpF},
+  {l:'記憶（ユニットのストーリー）',desc:'タップでユニットごとの配分を開く',kids:DATA.units.map(u=>({l:u.nm,get:()=>D.mem[u.nm]||0,add:n=>{D.mem[u.nm]=(D.mem[u.nm]||0)+n;},total:()=>SV.mem[u.nm]||0}))}
  ];
 }
 function distRemain(){const D=SV.draft;return SV.star-D.res-D.mpU-D.mpF-Object.values(D.mem).reduce((a,b)=>a+b,0);}
@@ -297,7 +296,8 @@ function distConfirm(){
  const D=SV.draft,rem=distRemain();
  SV.pt+=D.res;SV.mpU+=D.mpU;SV.mpF+=D.mpF;for(const k in D.mem)SV.mem[k]=(SV.mem[k]||0)+D.mem[k];
  SV.star=rem;SV.draft={res:0,mpU:0,mpF:0,mem:zeroMem()};
- if(SV.day>=DATA.day.days)SV.step='end';else{SV.day++;SV.slot=0;SV.step='ev';SV.pt+=DATA.day.dayPt;}
+ if(SV.distFrom=='sel'){SV.distFrom=null;SV.step='sel';}   // 日中に振り分けた場合は、行動選びに戻るだけ
+ else if(SV.day>=DATA.day.days)SV.step='end';else{SV.day++;SV.slot=0;SV.step='ev';SV.pt+=DATA.day.dayPt;}
 }
 
 // ===== 技の切り替え（試作用）：ユニットを選んだ状態で、キーボードの 1・2・3 を押すと技が変わる =====
