@@ -9,7 +9,7 @@ function tap(ev){
  let hit=0;   // 移動先・攻撃先として使われたら1
  if(sel){
   if(mode=='m'){const c=reach(sel).find(c=>c.x==X&&c.y==Y);if(c){plan.set(sel,{path:c.p,dx:c.x,dy:c.y,t:null});mode='a';hit=1;}}
-  else{const p=plan.get(sel),L=mode=='s'?skt(sel,p.dx,p.dy):mode=='t'?tst(sel):tg(sel,p.dx,p.dy);if(L.some(c=>c.x==X&&c.y==Y)){p.t={x:X,y:Y};p.sk=mode=='s';p.tk=mode=='t';sel=null;hit=1;}}
+  else{const p=plan.get(sel),L=mode=='s'?skt(sel,p.dx,p.dy):tg(sel,p.dx,p.dy);if(L.some(c=>c.x==X&&c.y==Y)){p.t={x:X,y:Y};p.sk=mode=='s';sel=null;hit=1;}}
  }
  if(!hit&&o)insp=o;   // 操作に使われなかったタップは、敵や機関を調べる（詳細を下に出す）
  draw();
@@ -30,15 +30,13 @@ btn('skills').onclick=e=>{if(e.target.closest('[data-sb]')){skOpen=!skOpen;draw(
  o.skill=s;o.skillIdx=i;skOpen=false;if(o===sel&&mode=='a')mode='s';draw();};
 btn('cm').onclick=()=>{const t=sel||U[0];if(t){camX=cc(Math.round(t.x-VW/2+.5),W-VW);camY=cc(Math.round(t.y-VH/2+.5),H-VH);}draw();};
 btn('sk').onclick=()=>{if(sel&&sel.type=='U'&&mode=='a'&&sel.sp>=cost(sel))mode='s';draw();};
-btn('tk').hidden=!DATA.debugShot;if(DATA.debugShot)btn('tk').textContent=DATA.debugShot.name;
-btn('tk').onclick=()=>{if(DATA.debugShot&&sel&&sel.type=='U'&&sel.nm==DATA.debugShot.unit&&mode=='a')mode='t';draw();};
 btn('un').onclick=()=>{if(busy||over)return;if(sel){plan.delete(sel);mode='m';}draw();};
 btn('cl').onclick=()=>{if(busy||over)return;plan=new Map();sel=null;mode='m';draw();};
 btn('go').onclick=run;
 btn('skip').onclick=()=>{sel=null;draw();};
 btn('rs').onclick=()=>{if(confirm('最初からやり直しますか？セーブデータも消えます'))newGame();};
 // ===== 日常画面と、日常⇔バトルの切り替え =====
-function show(battle){btn('day').hidden=battle;btn('battle').hidden=!battle;}
+function show(battle){btn('title').hidden=true;btn('day').hidden=battle;btn('battle').hidden=!battle;}
 function showDay(){
  saveGame();   // 場面が変わるたびに自動保存
  show(false);
@@ -48,6 +46,7 @@ function showDay(){
  // バトルへ移ったときは日常画面に戻さない
  if(v.dist)renderDist(box);
  for(const b of v.btns){const e=document.createElement('button');e.textContent=b.l;e.disabled=!!b.off;e.onclick=()=>{b.f();if(btn('battle').hidden)showDay();};box.appendChild(e);}
+ {const e=document.createElement('button');e.textContent='タイトルへ';e.style.background='#3a3a6a';e.onclick=showTitle;box.appendChild(e);}   // 進行は場面ごとに自動保存されているので、確認なしで戻れる
 }
 // ===== 星屑の振り分け画面（カード＋スライダー＋ボタン）=====
 let memOpen=false;   // 「記憶」カードを開いているか（画面だけの状態）
@@ -81,4 +80,13 @@ function endBattle(){btn('dawn').hidden=false;}                       // バト�
 btn('dawn').onclick=()=>{if(won){saveBattle();SV.step='clear';}else SV.step='lose';showDay();};
 loadSprites();
 loadImages();
-SV=loadGame()||newSave();showDay();   // セーブがあれば続きから
+// ===== 仮のタイトル画面（はじめから／つづきから）=====
+function showTitle(){
+ btn('day').hidden=true;btn('battle').hidden=true;btn('title').hidden=false;btn('st').textContent='';
+ const s=loadGame();btn('tcont').disabled=!s;
+ btn('tinfo').textContent=s?'セーブ：'+s.day+'日目 '+DATA.day.slots[s.slot]:'セーブデータはありません';
+}
+btn('tnew').onclick=()=>{if(loadGame()&&!confirm('セーブデータを消して、はじめからにしますか？'))return;newGame();};
+btn('tcont').onclick=()=>{const s=loadGame();if(s){SV=s;showDay();}};
+btn('ti').onclick=()=>{if(busy)return;if(confirm('バトルの途中経過は保存されません。タイトルへ戻りますか？'))showTitle();};
+showTitle();

@@ -43,8 +43,8 @@ function eDmg(e,o){
 // 敵1体に技・攻撃を当てる（sk＝power・elem・kind・ignore・fx）
 function hitEnemy(a,e,sk){
  let el=sk.elem;if(el=='auto')el=(e.weak&&e.weak[0])||'無';
- const m=elemMul(e,el),kind=sk.kind||mainKind(a),v=calcDmg(uAtk(a,kind),sk.power,defOf(e)*(1-(sk.ignore||0)),m);
- dmg(e,v,sk.name||a.nm,m>1?'（弱点！）':m<1?'（抵抗）':'');
+ const m=elemMul(e,el),kind=sk.kind||mainKind(a),v=sk.fixed||calcDmg(uAtk(a,kind),sk.power,defOf(e)*(1-(sk.ignore||0)),m);   // fixed があれば固定ダメージ
+ dmg(e,v,sk.name||a.nm,sk.fixed?'（固定）':m>1?'（弱点！）':m<1?'（抵抗）':'');
  const f=sk.fx;
  if(f&&E.includes(e)){
   e.buf=e.buf||[];
@@ -167,19 +167,13 @@ function skill(a,t){
  if(!hits.length)lg('（当たった敵はいない）');
  for(const e of hits)if(!over)hitEnemy(a,e,sk);
 }
-// テスト砲：マップ全体が射程（動作確認用）
-function tst(a){const r=[];for(let y=0;y<=CY;y++)for(let x=0;x<W;x++)r.push({x,y});return r;}
-function testShot(a,t){
- const ds=DATA.debugShot;faceTo(a,t);lg(a.nm+'の'+ds.name+'！');
- const e=eAt(t.x,t.y);if(e)dmg(e,ds.dmg,ds.name);else lg('空振り');
-}
 async function run(){
  if(busy||over)return;busy=1;sel=null;acted=new Set();
  const au=new Set(F.filter(f=>!ctl(f)));
  for(const a of[...[...U].sort((p,q)=>agiOf(q)-agiOf(p)),...[...F].sort((p,q)=>agiOf(q)-agiOf(p))]){
   if(over)break;if(!alive(a))continue;
   if(au.has(a))auto(a);
-  else{const p=plan.get(a);if(p){mv(a,p.path);if(p.tk)testShot(a,p.t);else if(p.sk&&a.sp>=cost(a))skill(a,p.t);else atk(a,p.t);}}
+  else{const p=plan.get(a);if(p){mv(a,p.path);if(p.sk&&a.sp>=cost(a))skill(a,p.t);else atk(a,p.t);}}
   acted.add(a);draw();await sl(300);
  }
  for(const b of[...B]){if(over)break;if(!B.includes(b))continue;let did=0;
@@ -216,7 +210,7 @@ async function run(){
 // ===== 1日の流れ（セーブデータ SV に全部まとめる。座標は rel 基準）=====
 let SV;
 function zeroMem(){return Object.fromEntries(DATA.units.map(u=>[u.nm,0]));}   // ユニットごとの記憶の数（0で初期化）
-function newSave(){return{day:1,slot:0,step:'ev',city:R.cityHp,pt:DATA.day.startPt,pend:null,star:0,mpU:0,mpF:0,mem:zeroMem(),draft:{res:0,mpU:0,mpF:0,mem:zeroMem()},B:DATA.buildings.map(b=>({k:b.k,hp:b.hp,mh:b.hp,x:b.x,y:b.y})),msg:''};}
+function newSave(){return{day:1,slot:0,step:'ev',city:R.cityHp,pt:DATA.day.startPt,pend:null,star:50,mpU:0,mpF:0,mem:zeroMem(),draft:{res:0,mpU:0,mpF:0,mem:zeroMem()},B:DATA.buildings.map(b=>({k:b.k,hp:b.hp,mh:b.hp,x:b.x,y:b.y})),msg:''};}
 // 行動の効果を適用して、結果の文章を返す
 function applyCmd(c){
  let t=c.text;

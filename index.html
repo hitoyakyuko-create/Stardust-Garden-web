@@ -11,6 +11,7 @@ button:focus-visible{outline:3px solid #ffe14a}
 #day{max-width:528px;margin:0 auto;padding:12px}
 #dayTitle{font-size:16px;font-weight:bold;margin:8px 0}
 #dayText{font-size:14px;line-height:1.6;min-height:96px;text-align:left}
+.tb{width:220px;font-size:16px;padding:12px 0;margin:6px}.tb:disabled{opacity:.4}
 .w{max-width:528px;margin:0 auto}
 #hint{font-size:12px;min-height:18px;line-height:18px;color:#ffe14a}
 #party{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:4px;max-width:528px;margin:0 auto;padding:0 2px;box-sizing:border-box}
@@ -47,13 +48,14 @@ button:focus-visible{outline:3px solid #ffe14a}
 #log{font-size:13px;text-align:left;margin:2px auto;padding:6px 8px;box-sizing:border-box;min-height:90px;line-height:1.5;background:#101030;border-radius:8px}
 </style></head><body>
 <div id="st"></div>
+<div id="title" hidden><div style="font-size:26px;font-weight:bold;margin:64px 0 4px;letter-spacing:2px">STARDUST GARDEN</div><div style="font-size:12px;color:#9a9aff;margin-bottom:40px">仮タイトル</div><div><button id="tnew" class="tb">はじめから</button></div><div><button id="tcont" class="tb">つづきから</button></div><div id="tinfo" style="font-size:12px;color:#9a9aff;margin-top:8px"></div></div>
 <div id="day" hidden><div id="dayTitle"></div><div id="dayText"></div><div id="dayBtns"></div></div>
 <div id="battle" hidden>
 <canvas id="c" width="528" height="396"></canvas>
 <div id="hint" class="w"></div>
 <div id="party"></div>
 <div id="det"><div id="pic"></div><div id="stat"></div><div id="side"><div class="h">状態</div><div id="state"></div><div class="h" style="margin-top:6px">スキル</div><div id="skills"></div></div></div>
-<div class="w"><button id="go">ターン実行</button><button id="sk">スキル</button><button id="tk" hidden>テスト砲</button><button id="skip">攻撃なし</button><button id="un">選び直し</button><button id="cl">全部リセット</button><button id="cm">カメラ</button><button id="rs">最初から</button></div>
+<div class="w"><button id="go">ターン実行</button><button id="sk">スキル</button><button id="skip">攻撃なし</button><button id="un">選び直し</button><button id="cl">全部リセット</button><button id="cm">カメラ</button><button id="rs">最初から</button><button id="ti" style="background:#3a3a6a">タイトルへ</button></div>
 <div><button id="dawn" hidden>夜明けへ</button></div>
 <div class="w"><div class="h2">履歴</div><div id="log"></div></div>
 </div>

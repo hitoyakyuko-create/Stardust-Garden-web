@@ -59,7 +59,7 @@ function draw(){
  g.fillStyle=C.cityBar;g.fillRect(0,(H-1)*S,W*S,S);
  g.fillStyle=C.textLight;ft('街 HP '+Math.max(city,0)+' / '+R.cityHp,(camX+VW/2)*S,(H-1)*S+22);
  if(sel){
-  const L=mode=='m'?reach(sel).map(c=>[c.x,c.y,C.move]):(mode=='s'?skt:mode=='t'?tst:tg)(sel,plan.get(sel).dx,plan.get(sel).dy).map(c=>[c.x,c.y,mode=='a'?C.attack:C.skill]);
+  const L=mode=='m'?reach(sel).map(c=>[c.x,c.y,C.move]):(mode=='s'?skt:tg)(sel,plan.get(sel).dx,plan.get(sel).dy).map(c=>[c.x,c.y,mode=='a'?C.attack:C.skill]);
   for(const[x,y,col]of L){g.fillStyle=col;g.fillRect(x*S+1,y*S+1,S-2,S-2);}
  }
  plan.forEach(p=>{
@@ -139,5 +139,5 @@ function ui(){
  const bf=(o.buf||[]).map(b=>(b.def?'DEF '+Math.round(b.def*100)+'%':'AGI '+Math.round(b.agi*100)+'%')+'（残り'+b.t+'ターン）');
  if(o.dot)bf.push('継続ダメージ '+o.dot.v+'（残り'+o.dot.t+'ターン）');
  $('state').innerHTML=bf.length?bf.map(t=>'<div>'+t+'</div>').join(''):'<div class="mt">なし</div>';
- $('skills').innerHTML=u?'<button class="skb" data-sb="1">スキル：'+o.skill.name+(skOpen?' ▲':' ▼')+'</button>'+(skOpen?o.skills.map((s,i)=>'<div class="sk'+(o.skill===s?' on':'')+(o.sp<s.cost?' off':'')+'" data-i="'+i+'"><b>'+s.name+'</b><small>'+(s.elem=='auto'?'自動':s.elem)+'　威力'+s.power+'　SP'+s.cost+'　射程'+s.range+'　'+SH[s.shape||'single']+'</small></div>').join(''):''):'<div class="mt">なし</div>';
+ $('skills').innerHTML=u?'<button class="skb" data-sb="1">スキル：'+o.skill.name+(skOpen?' ▲':' ▼')+'</button>'+(skOpen?o.skills.map((s,i)=>'<div class="sk'+(o.skill===s?' on':'')+(o.sp<s.cost?' off':'')+'" data-i="'+i+'"><b>'+s.name+'</b><small>'+(s.elem=='auto'?'自動':s.elem)+'　威力'+(s.fixed?s.fixed+'固定':s.power)+'　SP'+s.cost+'　射程'+(s.range>=50?'全域':s.range)+'　'+SH[s.shape||'single']+'</small></div>').join(''):''):'<div class="mt">なし</div>';
 }

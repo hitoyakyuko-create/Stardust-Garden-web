@@ -23,7 +23,8 @@ units:[
   skills:[
    {name:'星屑の矢',elem:'星光',kind:'魔力',power:270,cost:10,range:4,shape:'single'},
    {name:'星降り',elem:'星光',kind:'魔力',power:160,cost:18,range:3,shape:'cross'},
-   {name:'属性の灯',elem:'auto',kind:'魔力',power:210,cost:10,range:3,shape:'single'}]},
+   {name:'属性の灯',elem:'auto',kind:'魔力',power:210,cost:10,range:3,shape:'single'},
+   {name:'テスト砲',elem:'無',kind:'魔力',power:0,cost:0,range:99,shape:'single',fixed:9999}]},   // 動作確認用：fixed＝固定ダメージ（DEFや弱点を無視）、range:99＝マップ全域
  {nm:'カーティス',n:'カ',hp:500,spMax:40,atk:40,def:40,agi:40,atkMul:{工学:1.5},defMul:{魔力:1.2,工学:1.3},range:3,x:6,y:7,
   skills:[
    {name:'電撃砲',elem:'電気',kind:'工学',power:270,cost:10,range:4,shape:'single'},
@@ -82,8 +83,6 @@ buildingTypes:{
 },
 // 防衛機関を設立できる場所（rel座標）。ここに空きがあるときだけ建てられる
 buildSlots:[[2,9],[5,9],[9,9],[2,10],[3,10],[5,10],[6,10],[8,10]],
-// 動作確認用のテスト砲：unitで指定したユニットが、マップ上の好きなマスに dmg ダメージを与えられる（この1行を消せばボタンも無くなる）
-debugShot:{unit:'キュリー',name:'テスト砲',dmg:300},
 // 1日の流れ：朝・昼・夕に行動を1回ずつ選び、夜に防衛バトル
 day:{
  days:3,
