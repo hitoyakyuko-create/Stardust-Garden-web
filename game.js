@@ -14,9 +14,12 @@ const cost=a=>a.skill.cost;
 // ===== ダメージ計算（除算型）：ATK×威力/100 × 100/(100+DEF) × 属性倍率 =====
 const calcDmg=(atkV,power,defV,m=1)=>Math.max(1,Math.round(atkV*power/100*100/(100+defV)*m));
 const elemMul=(e,el)=>!el||el=='無'?1:(e.weak&&e.weak.includes(el)?R.elem.weak:(e.resist&&e.resist.includes(el)?R.elem.resist:1));
-const sumBuf=(o,k)=>(o.buf||[]).reduce((s,b)=>s+(b[k]||0),0);   // 敵にかかっている強化・弱体の合計
-const defOf=e=>e.def*(1+sumBuf(e,'def'));
-const agiOf=o=>(o.agi||40)*(1+sumBuf(o,'agi'))+Math.random()*10-5;   // 行動順（±5のゆらぎ）
+// 強化・弱体 buf：{s:ステータス名('DEF'など),m:'割合(%)'か'固定値',v:数値,t:残りターン}。1キャラが行動するごとに残りターンが1減る
+const statOf=(o,s,base)=>{let p=0,f=0;for(const b of(o.buf||[]))if(b.s==s){if(b.m=='固定値')f+=b.v;else p+=b.v;}return base*(1+p/100)+f;};
+const defOf=e=>Math.max(0,statOf(e,'DEF',e.def));
+const agiOf=o=>statOf(o,'AGI',o.agi||40)+Math.random()*10-5;   // 行動順（±5のゆらぎ）
+const atkOf=o=>statOf(o,'ATK',o.atk);
+const moveOf=o=>Math.max(0,Math.round(statOf(o,'移動量',o.move||R.moveRange)));
 const mainKind=a=>Object.keys(a.atkMul||{}).sort((p,q)=>a.atkMul[q]-a.atkMul[p])[0]||'物理';
 const uAtk=(a,kind)=>a.atk*((a.atkMul&&a.atkMul[kind])||1);
 const dayNow=()=>(typeof SV!=='undefined'&&SV&&SV.day)||1;
@@ -26,7 +29,7 @@ function mkEnemy(nm,boss){
  let weak=t.weak,resist=t.resist,label=nm;
  if(t.variant){const v=DATA.enemy.variants[Math.random()*DATA.enemy.variants.length|0];weak=[v.weak];resist=[v.resist];label=nm+'('+v.c+')';}
  const life=Math.round(t.life*g);
- return{x:topX(),y:0,type:'E',nm:label,hp:life,mh:life,atk:Math.round(t.atk*g),def:Math.round(t.def*g),agi:t.agi,kind:t.kind,move:t.move,weak,resist,boss:boss?1:0,buf:[]};
+ return{x:topX(),y:0,type:'E',nm:label,hp:life,mh:life,atk:Math.round(t.atk*g),def:Math.round(t.def*g),agi:t.agi,kind:t.kind,move:t.move,weak,resist,boss:boss?1:0,buf:[],st:[]};
 }
 function pickType(){
  const m=[...DATA.enemy.mix,...(dayNow()>1?DATA.enemy.mixLate:[])];
@@ -36,21 +39,43 @@ function pickType(){
 }
 // 敵から味方・防衛機関へのダメージ（フラグメントは「失う体数」で返す）
 function eDmg(e,o){
- if(o.type=='U')return calcDmg(e.atk,100,o.def*((o.defMul&&o.defMul[e.kind])||1));
- if(o.type=='F')return calcDmg(e.atk,100,o.fdf);   // 群れHPへのダメージ
- return calcDmg(e.atk,100,R.cityDef);
+ if(o.type=='U')return calcDmg(atkOf(e),100,o.def*((o.defMul&&o.defMul[e.kind])||1));
+ if(o.type=='F')return calcDmg(atkOf(e),100,o.fdf);   // 群れHPへのダメージ
+ return calcDmg(atkOf(e),100,R.cityDef);
 }
-// 敵1体に技・攻撃を当てる（sk＝power・elem・kind・ignore・fx）
-function hitEnemy(a,e,sk){
+// 敵1体に技・攻撃を当てる（sk＝power・elem・kind・ignore・fixed・fx・effects／pw＝その範囲の威力倍率％／zt＝ログに出す範囲名／zid＝当たった範囲の記号）
+function hitEnemy(a,e,sk,pw=100,zt='',zid='A'){
  let el=sk.elem;if(el=='auto')el=(e.weak&&e.weak[0])||'無';
- const m=elemMul(e,el),kind=sk.kind||mainKind(a),v=sk.fixed||calcDmg(uAtk(a,kind),sk.power,defOf(e)*(1-(sk.ignore||0)),m);   // fixed があれば固定ダメージ
- dmg(e,v,sk.name||a.nm,sk.fixed?'（固定）':m>1?'（弱点！）':m<1?'（抵抗）':'');
+ const m=elemMul(e,el),kind=sk.kind||mainKind(a),pwr=(sk.power||0)*pw/100;
+ let v=pwr>0?calcDmg(uAtk(a,kind),pwr,defOf(e)*(1-(sk.ignore||0)),m):0;   // 威力×範囲の倍率
+ if(sk.fixed)v+=sk.fixed;   // fixed＝固定ダメージ（DEF・弱点を無視して、上のダメージに加算）
+ const tag=(zt?'['+zt+(pw!=100?' '+pw+'%':'')+']':'')+(sk.fixed?'（固定'+sk.fixed+'込み）':'')+(pwr>0&&m>1?'（弱点！）':pwr>0&&m<1?'（抵抗）':'');
+ if(v>0)dmg(e,v,sk.name||a.nm,tag);
+ if(!E.includes(e))return;
+ applyFx(a,e,sk,zid,kind);
+}
+// 技の追加効果：従来の fx（def・agi・dot）と、エディタの効果リスト effects（ステータス変動・状態異常付与）
+const STAT_OK=['ATK','DEF','AGI','移動量'];   // いまゲームが実際に反映できるステータス
+const statKey=n=>String(n||'').replace(/（.*$/,'');
+function applyFx(a,e,sk,zid,kind){
+ e.buf=e.buf||[];e.st=e.st||[];
  const f=sk.fx;
- if(f&&E.includes(e)){
-  e.buf=e.buf||[];
-  if(f.def)e.buf.push({def:f.def,t:f.t});
-  if(f.agi)e.buf.push({agi:f.agi,t:f.t});
+ if(f){
+  if(f.def)e.buf.push({s:'DEF',m:'割合(%)',v:f.def*100,t:f.t});
+  if(f.agi)e.buf.push({s:'AGI',m:'割合(%)',v:f.agi*100,t:f.t});
   if(f.dot)e.dot={v:calcDmg(uAtk(a,kind),f.dot,defOf(e),1),t:f.t};
+ }
+ for(const x of sk.effects||[]){
+  if(x.z&&x.z!='全体'&&x.z!=zid)continue;   // 範囲指定の効果は、その範囲のマスにいる敵だけ
+  const t=x.t||R.effTurns||10;               // ターン数が未入力(0)なら既定ターン数
+  if(x.k=='ステータス変動'){
+   const s=statKey(x.s);e.buf.push({s,m:x.m=='固定値'?'固定値':'割合(%)',v:x.v,t});
+   lg(e.nm+'：'+s+(x.v>0?'+':'')+x.v+(x.m=='固定値'?'':'%')+'（'+t+'ターン）'+(STAT_OK.includes(s)?'':'　※この項目はまだゲームに反映されません')+(x.c?'　※条件「'+x.c+'」は未判定':''));
+  }else if(x.k=='状態異常付与'){
+   const lv=x.v||1,old=e.st.find(q=>q.name==x.s);
+   if(old){old.lv=Math.max(old.lv,lv);old.t=Math.max(old.t,t);}else e.st.push({name:x.s,lv,t});
+   lg(e.nm+'に【'+x.s+' Lv'+lv+'】（'+t+'ターン）　※状態異常の効果はまだ未実装（付与のみ）');
+  }else lg('（効果「'+x.k+'」はまだゲームに反映されません）');
  }
 }
 // 建設コスト：配列なら「何基目か」で値段が変わる
@@ -60,7 +85,7 @@ const faceTo=(a,t)=>{const s=(t.x-a.x)-(t.y-a.y);if(s)a.face=s>0?'r':'l';};
 const topX=()=>{const fr=[...Array(W).keys()].filter(x=>!occ(x,0));return fr[Math.random()*fr.length|0];};
 function init(c){
  const pty=DATA.party[dayNow()>1?1:0];   // 初日は3人、2日目以降は4人
- U=DATA.units.filter(d=>pty.includes(d.nm)).map(d=>({...d,mh:d.hp,sp:d.spMax,skill:d.skills[d.skillIdx||0],x:d.x+OX,y:d.y+OY,face:'r',type:'U'}));
+ U=DATA.units.filter(d=>pty.includes(d.nm)).map(d=>({...d,skills:d.skills.filter(s=>s.learn!='learned'),mh:d.hp,sp:d.spMax,skill:d.skills.filter(s=>s.learn!='learned')[d.skillIdx||0],x:d.x+OX,y:d.y+OY,face:'r',type:'U'}));
  F=DATA.fragments.map(d=>{const t=DATA.fragTypes[d.kind];return{...t,nm:d.nm,kind:d.kind,cap:t.n,hp:t.n*t.ind,x:d.x+OX,y:d.y+OY,type:'F'};});   // cap＝今の個体数の上限（修理所の回復先）
  T=Array.from({length:H},()=>Array(W).fill(0));TI=Array.from({length:H},()=>Array(W).fill(null));
  for(const t of DATA.terrain){
@@ -86,7 +111,7 @@ function buildObjects(){
 }
 function reach(a){
  const k=(x,y)=>x+','+y,s={x:a.x,y:a.y,p:[],s:0},d={[k(a.x,a.y)]:s},q=[s];
- while(q.length){const c=q.shift();if(c.s>=(a.move||R.moveRange))continue;
+ while(q.length){const c=q.shift();if(c.s>=moveOf(a))continue;
   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=c.x+dx,ny=c.y+dy;
    if(nx<0||ny<0||nx>=W||ny>CY||d[k(nx,ny)]||blk(nx,ny)||occ(nx,ny))continue;
    d[k(nx,ny)]={x:nx,y:ny,p:[...c.p,[nx,ny]],s:c.s+1};q.push(d[k(nx,ny)]);}}
@@ -142,30 +167,62 @@ function eAct(e){
   const D=dfield(),c=reach(e).reduce((b,c)=>(D[c.y][c.x]<D[b.y][b.x]||(D[c.y][c.x]==D[b.y][b.x]&&Math.abs(c.x-e.x)<Math.abs(b.x-e.x)))?c:b);
   mv(e,c.p);m=c.s;
  }
- if(e.y==CY){const v=calcDmg(e.atk,100,R.cityDef);city-=v;lg(e.nm+'が街を攻撃！ '+v+'ダメージ 街HP'+Math.max(city,0));}
- else if(m<(e.move||R.moveRange)){const adj=[...U,...F,...B].filter(o=>man(o,e)==1),o=adj.find(o=>o.taunt)||adj[0];if(o){hurt(o,eDmg(e,o));lg(e.nm+'が'+o.nm+'を攻撃');}}
+ if(e.y==CY){const v=calcDmg(atkOf(e),100,R.cityDef);city-=v;lg(e.nm+'が街を攻撃！ '+v+'ダメージ 街HP'+Math.max(city,0));}
+ else if(m<Math.max(1,moveOf(e))){const adj=[...U,...F,...B].filter(o=>man(o,e)==1),o=adj.find(o=>o.taunt)||adj[0];if(o){hurt(o,eDmg(e,o));lg(e.nm+'が'+o.nm+'を攻撃');}}
  chk();
 }
 // 街に近いほど小さい数字になる距離表（敵の進路決めに使う）
 function dfield(){const d=Array.from({length:H},()=>Array(W).fill(99)),q=[];for(let x=0;x<W;x++)if(!blk(x,CY)){d[CY][x]=0;q.push([x,CY]);}
  while(q.length){const[x,y]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>CY||blk(nx,ny)||d[ny][nx]<99)continue;d[ny][nx]=d[y][x]+1;q.push([nx,ny]);}}return d;}
-// スキルを選べるマス（shape:'line'は縦横の直線のみ）
-function skt(a,px,py){const sk=a.skill,r=[];for(let y=0;y<=CY;y++)for(let x=0;x<W;x++){const d=Math.abs(x-px)+Math.abs(y-py);if(d>=1&&d<=sk.range&&(sk.shape!='line'||x==px||y==py))r.push({x,y});}return r;}
-// 技の処理：shape（single／cross／area／line／chain）ごとに当たる敵を集めて、1体ずつダメージ計算する
+// スキルを選べるマス（range:0＝使用者の足元だけ／shape:'line'は縦横の直線のみ）
+function skt(a,px,py){const sk=a.skill,r=[];if(sk.range==0)return[{x:px,y:py}];
+ for(let y=0;y<=CY;y++)for(let x=0;x<W;x++){const d=Math.abs(x-px)+Math.abs(y-py);if(d>=1&&d<=sk.range&&(sk.shape!='line'||x==px||y==py))r.push({x,y});}return r;}
+// 範囲の形（着弾点からのずれ[横,縦]の一覧）。前方＝画面の上方向(0,-1)
+const PRESET={single:[[0,0]],cross:[[0,0],[1,0],[-1,0],[0,1],[0,-1]],area:[[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1]]};
+function zonesOf(sk){
+ if(sk.zones&&sk.zones.length)return sk.zones.map(z=>({id:z.id||'A',pw:z.pw??100,pat:z.pat}));   // 範囲A・Bなど複数
+ return[{id:'A',pw:sk.pw??100,pat:sk.pat||PRESET[sk.shape||'single']||PRESET.single}];
+}
+// 技が当たるマスの一覧：[{x,y,pw,z}]。anchor:'self'なら使用者を中心、rot:1なら使用者→着弾点の向きに合わせて回転
+function cellsOf(a,sk,t){
+ const base=sk.anchor=='self'?{x:a.x,y:a.y}:{x:t.x,y:t.y},ddx=t.x-a.x,ddy=t.y-a.y;
+ let dir=Math.abs(ddx)>=Math.abs(ddy)?[Math.sign(ddx),0]:[0,Math.sign(ddy)];
+ if(!dir[0]&&!dir[1])dir=[0,-1];
+ const out=[];
+ for(const z of zonesOf(sk))for(const[px,py]of z.pat){
+  let ox=px,oy=py;
+  if(sk.rot){if(dir[0]==1){ox=-py;oy=px;}else if(dir[0]==-1){ox=py;oy=-px;}else if(dir[1]==1){ox=-px;oy=-py;}}
+  const x=base.x+ox,y=base.y+oy;
+  if(x>=0&&y>=0&&x<W&&y<=CY)out.push({x,y,pw:z.pw,z:z.id});
+ }
+ return out;
+}
+// 技の処理：shape（single／cross／area／custom／line／chain）ごとに当たる敵を集めて、1体ずつダメージ計算する
 function skill(a,t){
- const sk=a.skill,sh=sk.shape||'single';a.sp-=sk.cost;faceTo(a,t);const d=man(a,t);
- if(d<1||d>sk.range||(sh=='line'&&t.x!=a.x&&t.y!=a.y))return lg('スキルは空振り');
+ const sk=a.skill,sh=sk.shape||'single';
+ if(sk.target&&sk.target!='enemy'){lg(sk.name+'：対象タイプ「'+sk.target+'」はまだゲームに反映されません');return;}
+ a.sp-=sk.cost;faceTo(a,t);const d=man(a,t);
+ if(d>sk.range||(sk.range>0&&d<1)||(sh=='line'&&t.x!=a.x&&t.y!=a.y))return lg('スキルは空振り');
  lg(a.nm+'の'+sk.name+'！');
- let hits=[];
- if(sh=='single'){const e=eAt(t.x,t.y);if(e)hits=[e];}
- else if(sh=='cross'){for(const[dx,dy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const e=eAt(t.x+dx,t.y+dy);if(e)hits.push(e);}}
- else if(sh=='area'){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const e=eAt(t.x+dx,t.y+dy);if(e)hits.push(e);}}
- else if(sh=='line'){const dx=Math.sign(t.x-a.x),dy=Math.sign(t.y-a.y);
-  for(let i=1;i<=sk.range;i++){const cx=a.x+dx*i,cy=a.y+dy*i;if(cx<0||cy<0||cx>=W||cy>CY||blk(cx,cy))break;const e=eAt(cx,cy);if(e)hits.push(e);}}
+ let hits=[];   // {e:敵,pw:威力倍率,z:範囲の記号}
+ if(sh=='line'){const dx=Math.sign(t.x-a.x),dy=Math.sign(t.y-a.y),len=sk.len||sk.range;
+  for(let i=1;i<=len;i++){const cx=a.x+dx*i,cy=a.y+dy*i;if(cx<0||cy<0||cx>=W||cy>CY||(sk.stop?T[cy][cx]==1:blk(cx,cy)))break;const e=eAt(cx,cy);if(e)hits.push({e,pw:100,z:'A'});}}
  else if(sh=='chain'){const f=eAt(t.x,t.y);
-  if(f){hits=[f];let cur=f;while(hits.length<(sk.chain||3)){const nx=E.filter(e=>!hits.includes(e)&&man(e,cur)<=2).sort((p,q)=>man(p,cur)-man(q,cur))[0];if(!nx)break;hits.push(nx);cur=nx;}}}
+  if(f){const ch=[f];let cur=f;while(ch.length<(sk.chain||3)){const nx=E.filter(e=>!ch.includes(e)&&man(e,cur)<=2).sort((p,q)=>man(p,cur)-man(q,cur))[0];if(!nx)break;ch.push(nx);cur=nx;}
+   hits=ch.map(e=>({e,pw:100,z:'A'}));}}
+ else{const seen=new Set();for(const c of cellsOf(a,sk,t)){const e=eAt(c.x,c.y);if(e&&!seen.has(e)){seen.add(e);hits.push({e,pw:c.pw,z:c.z});}}}
  if(!hits.length)lg('（当たった敵はいない）');
- for(const e of hits)if(!over)hitEnemy(a,e,sk);
+ const multi=(sk.zones||[]).length>1;
+ for(const h of hits)if(!over)hitEnemy(a,h.e,sk,h.pw,multi?'範囲'+h.z:'',h.z);
+}
+// 1キャラが行動するごとに1ターン進む：継続ダメージ・強化弱体・状態異常の残りターンを進める（効果をかけた行動も1ターン目に数える）
+function tick(){
+ for(const e of[...E]){
+  if(over)return;
+  if(e.dot){dmg(e,e.dot.v,'継続ダメージ');if(!E.includes(e))continue;if(--e.dot.t<=0)e.dot=null;}
+  e.buf=(e.buf||[]).map(b=>({...b,t:b.t-1})).filter(b=>b.t>0);
+  e.st=(e.st||[]).map(s=>({...s,t:s.t-1})).filter(s=>s.t>0);
+ }
 }
 async function run(){
  if(busy||over)return;busy=1;sel=null;acted=new Set();
@@ -174,7 +231,7 @@ async function run(){
   if(over)break;if(!alive(a))continue;
   if(au.has(a))auto(a);
   else{const p=plan.get(a);if(p){mv(a,p.path);if(p.sk&&a.sp>=cost(a))skill(a,p.t);else atk(a,p.t);}}
-  acted.add(a);draw();await sl(300);
+  acted.add(a);tick();draw();await sl(300);
  }
  for(const b of[...B]){if(over)break;if(!B.includes(b))continue;let did=0;
   const act=DATA.buildingTypes[b.k].act;
@@ -189,13 +246,7 @@ async function run(){
   if(did){draw();await sl(300);}}
  for(const e of[...E].sort((p,q)=>agiOf(q)-agiOf(p))){
   if(over)break;if(!E.includes(e))continue;
-  eAct(e);acted.add(e);draw();await sl(300);
- }
- if(!over){   // ターン終了時：継続ダメージと、弱体の残りターンを進める
-  for(const e of[...E]){
-   if(e.dot){dmg(e,e.dot.v,'継続ダメージ');if(!E.includes(e))continue;if(--e.dot.t<=0)e.dot=null;}
-   e.buf=(e.buf||[]).map(b=>({...b,t:b.t-1})).filter(b=>b.t>0);
-  }
+  eAct(e);acted.add(e);tick();draw();await sl(300);
  }
  if(!over){
   const t=turn,w=DATA.waves;

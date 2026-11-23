@@ -62,7 +62,11 @@ function draw(){
   const L=mode=='m'?reach(sel).map(c=>[c.x,c.y,C.move]):(mode=='s'?skt:tg)(sel,plan.get(sel).dx,plan.get(sel).dy).map(c=>[c.x,c.y,mode=='a'?C.attack:C.skill]);
   for(const[x,y,col]of L){g.fillStyle=col;g.fillRect(x*S+1,y*S+1,S-2,S-2);}
  }
- plan.forEach(p=>{
+ plan.forEach((p,pu)=>{
+  if(p.sk&&p.t&&!busy&&pu.skill&&pu.skill.shape!='line'&&pu.skill.shape!='chain'){   // 技の範囲（範囲A・Bなどは色分け）
+   const ZC={A:'rgba(255,90,90,.45)',B:'rgba(255,170,60,.5)',C:'rgba(180,120,255,.5)',D:'rgba(70,200,130,.5)',E:'rgba(70,190,230,.5)'};
+   for(const c of cellsOf({x:p.dx,y:p.dy},pu.skill,p.t)){g.fillStyle=ZC[c.z]||ZC.A;g.fillRect(c.x*S+1,c.y*S+1,S-2,S-2);}
+  }
   g.fillStyle=C.plan;g.beginPath();g.arc(p.dx*S+S/2,p.dy*S+S/2,5,0,7);g.fill();
   if(p.t){g.strokeStyle=C.plan;g.lineWidth=3;g.strokeRect(p.t.x*S+4,p.t.y*S+4,S-8,S-8);g.lineWidth=1;g.strokeStyle=C.gridLine;}
  });
@@ -115,7 +119,8 @@ function queue(){
  g.restore();
 }
 // 画面下の表示（上の状態バー・味方カード・詳細欄・履歴）
-const SH={single:'単体',cross:'十字',area:'3×3',line:'直線',chain:'連鎖'},RC={line2:'隣＋直線2マス',adj:'隣のみ',r3:'距離3以内'};
+const SH={single:'単体',cross:'十字',area:'3×3',line:'直線',chain:'連鎖',custom:'独自の形'},RC={line2:'隣＋直線2マス',adj:'隣のみ',r3:'距離3以内'};
+const shLabel=s=>(s.zones&&s.zones.length>1)?'範囲'+s.zones.length+'種':(SH[s.shape||'single']||'独自の形');
 function ui(){
  const $=id=>document.getElementById(id),pc=(v,m)=>Math.max(0,Math.min(100,m?v/m*100:0)),mul=m=>Object.entries(m||{}).map(([k,v])=>k+'×'+v).join(' '),row=(k,v)=>'<div class="r"><span>'+k+'</span><b>'+v+'</b></div>';
  $('st').textContent='ターン'+turn+'　街LIFE '+Math.max(city,0)+' / '+R.cityHp;
@@ -132,12 +137,13 @@ function ui(){
  $('pic').innerHTML=(u&&SPR[o.sprite]&&SPR[o.sprite].r.ok?'<img src="'+o.sprite+'_r.png">':'<div class="big" style="background:'+col+(e?';color:#fff':'')+'">'+(u?o.n:f?'★':e?o.nm[0]:o.k[0])+'</div>')+'<div class="nm">'+o.nm+'</div>';
  let st='';
  if(u)st=row('LIFE',o.hp+'/'+o.mh)+row('SP',o.sp+'/'+o.spMax)+row('ATK',o.atk)+'<small>'+mul(o.atkMul)+'</small>'+row('DEF',o.def)+'<small>'+mul(o.defMul)+'</small>'+row('AGI',o.agi)+row('移動',o.move||R.moveRange)+row('射程',o.range);
- else if(e)st=row('LIFE',o.hp+'/'+o.mh)+row('ATK',o.atk)+row('DEF',Math.round(defOf(o)))+row('AGI',o.agi)+row('移動',o.move||R.moveRange)+row('種別',o.kind)+row('弱点',(o.weak||[]).join('・')||'なし')+row('抵抗',(o.resist||[]).join('・')||'なし');
+ else if(e)st=row('LIFE',o.hp+'/'+o.mh)+row('ATK',Math.round(atkOf(o)))+row('DEF',Math.round(defOf(o)))+row('AGI',Math.round(statOf(o,'AGI',o.agi||40)))+row('移動',moveOf(o))+row('種別',o.kind)+row('弱点',(o.weak||[]).join('・')||'なし')+row('抵抗',(o.resist||[]).join('・')||'なし');
  else if(f)st=row('個体数',o.n)+row('群れLIFE',Math.ceil(o.hp)+'/'+o.cap*o.ind)+row('FAT',o.fat)+row('FDF',o.fdf)+row('AGI',o.agi)+row('移動',o.move)+row('範囲',RC[o.reach]||'')+row('型',o.kind);
  else st=row('LIFE',o.hp+'/'+o.mh)+row('種類',o.k);
  $('stat').innerHTML=st;
- const bf=(o.buf||[]).map(b=>(b.def?'DEF '+Math.round(b.def*100)+'%':'AGI '+Math.round(b.agi*100)+'%')+'（残り'+b.t+'ターン）');
+ const bf=(o.buf||[]).map(b=>b.s+' '+(b.v>0?'+':'')+Math.round(b.v*10)/10+(b.m=='固定値'?'':'%')+'（残り'+b.t+'ターン）');
  if(o.dot)bf.push('継続ダメージ '+o.dot.v+'（残り'+o.dot.t+'ターン）');
+ (o.st||[]).forEach(s=>bf.push('【'+s.name+' Lv'+s.lv+'】（残り'+s.t+'ターン）'));
  $('state').innerHTML=bf.length?bf.map(t=>'<div>'+t+'</div>').join(''):'<div class="mt">なし</div>';
- $('skills').innerHTML=u?'<button class="skb" data-sb="1">スキル：'+o.skill.name+(skOpen?' ▲':' ▼')+'</button>'+(skOpen?o.skills.map((s,i)=>'<div class="sk'+(o.skill===s?' on':'')+(o.sp<s.cost?' off':'')+'" data-i="'+i+'"><b>'+s.name+'</b><small>'+(s.elem=='auto'?'自動':s.elem)+'　威力'+(s.fixed?s.fixed+'固定':s.power)+'　SP'+s.cost+'　射程'+(s.range>=50?'全域':s.range)+'　'+SH[s.shape||'single']+'</small></div>').join(''):''):'<div class="mt">なし</div>';
+ $('skills').innerHTML=u?'<button class="skb" data-sb="1">スキル：'+o.skill.name+(skOpen?' ▲':' ▼')+'</button>'+(skOpen?o.skills.map((s,i)=>'<div class="sk'+(o.skill===s?' on':'')+(o.sp<s.cost?' off':'')+'" data-i="'+i+'"><b>'+s.name+'</b><small>'+(s.elem=='auto'?'自動':s.elem)+'　威力'+(s.fixed?(s.power?s.power+'+固定'+s.fixed:s.fixed+'固定'):s.power)+'　SP'+s.cost+'　射程'+(s.range>=50?'全域':s.range)+'　'+shLabel(s)+(s.note?'　📝':'')+'</small></div>').join(''):''):'<div class="mt">なし</div>';
 }
