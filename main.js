@@ -32,6 +32,8 @@ btn('cm').onclick=()=>{const t=sel||U[0];if(t){camX=cc(Math.round(t.x-VW/2+.5),W
 btn('sk').onclick=()=>{if(sel&&sel.type=='U'&&mode=='a'&&sel.sp>=cost(sel))mode='s';draw();};
 btn('un').onclick=()=>{if(busy||over)return;if(sel){plan.delete(sel);mode='m';}draw();};
 btn('cl').onclick=()=>{if(busy||over)return;plan=new Map();sel=null;mode='m';draw();};
+// 技の向きを切り替える（自動→↗→↘→↙→↖）。移動先を決めたあと、対象を選ぶ前に押す
+btn('dr').onclick=()=>{if(busy||over||!sel)return;const p=plan.get(sel);if(!p)return;p.di=((p.di||0)+1)%5;p.dir=DIRV[p.di];draw();};
 btn('go').onclick=run;
 btn('skip').onclick=()=>{sel=null;draw();};
 btn('rs').onclick=()=>{if(confirm('最初からやり直しますか？セーブデータも消えます'))newGame();};

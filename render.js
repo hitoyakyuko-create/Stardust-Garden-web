@@ -65,7 +65,7 @@ function draw(){
  plan.forEach((p,pu)=>{
   if(p.sk&&p.t&&!busy&&pu.skill&&pu.skill.shape!='line'&&pu.skill.shape!='chain'){   // 技の範囲（範囲A・Bなどは色分け）
    const ZC={A:'rgba(255,90,90,.45)',B:'rgba(255,170,60,.5)',C:'rgba(180,120,255,.5)',D:'rgba(70,200,130,.5)',E:'rgba(70,190,230,.5)'};
-   for(const c of cellsOf({x:p.dx,y:p.dy},pu.skill,p.t)){g.fillStyle=ZC[c.z]||ZC.A;g.fillRect(c.x*S+1,c.y*S+1,S-2,S-2);}
+   for(const c of cellsOf({x:p.dx,y:p.dy},pu.skill,p.t,p.dir)){g.fillStyle=ZC[c.z]||ZC.A;g.fillRect(c.x*S+1,c.y*S+1,S-2,S-2);}
   }
   g.fillStyle=C.plan;g.beginPath();g.arc(p.dx*S+S/2,p.dy*S+S/2,5,0,7);g.fill();
   if(p.t){g.strokeStyle=C.plan;g.lineWidth=3;g.strokeRect(p.t.x*S+4,p.t.y*S+4,S-8,S-8);g.lineWidth=1;g.strokeStyle=C.gridLine;}
@@ -96,6 +96,7 @@ function draw(){
   g.save();g.setTransform(1,0,0,1,0,0);g.fillStyle=C.plan;g.beginPath();g.moveTo(p.x-9,ty-12);g.lineTo(p.x+9,ty-12);g.lineTo(p.x,ty+2);g.fill();g.restore();}
  g.restore();mini();queue();
  ui();
+ {const b=document.getElementById('dr'),pl=sel&&plan.get(sel);if(b){b.textContent='向き：'+DIRN[(pl&&pl.di)||0];b.style.display=(sel&&sel.type=='U'&&pl)?'':'none';}}   // 向きボタン（移動先を決めたあとに出る）
 }
 
 // 今、下の詳細欄に出す対象（タップして調べたもの→なければ選択中の味方）

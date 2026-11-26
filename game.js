@@ -183,22 +183,24 @@ function zonesOf(sk){
  if(sk.zones&&sk.zones.length)return sk.zones.map(z=>({id:z.id||'A',pw:z.pw??100,pat:z.pat}));   // 範囲A・Bなど複数
  return[{id:'A',pw:sk.pw??100,pat:sk.pat||PRESET[sk.shape||'single']||PRESET.single}];
 }
-// 技が当たるマスの一覧：[{x,y,pw,z}]。anchor:'self'なら使用者を中心、rot:1なら使用者→着弾点の向きに合わせて回転
-function cellsOf(a,sk,t){
+// 向きの選択肢（画面の見た目で ↗↘↙↖）。null＝自動（使用者→着弾点の向き）
+const DIRN=['自動','↗','↘','↙','↖'],DIRV=[null,[0,-1],[1,0],[0,1],[-1,0]];
+// 技が当たるマスの一覧：[{x,y,pw,z}]。anchor:'self'なら使用者を中心。形は上(↗)が前方で、選んだ向き（dd）か使用者→着弾点の向きに合わせて回転（fix:1なら回転しない）
+function cellsOf(a,sk,t,dd){
  const base=sk.anchor=='self'?{x:a.x,y:a.y}:{x:t.x,y:t.y},ddx=t.x-a.x,ddy=t.y-a.y;
- let dir=Math.abs(ddx)>=Math.abs(ddy)?[Math.sign(ddx),0]:[0,Math.sign(ddy)];
+ let dir=dd||(Math.abs(ddx)>=Math.abs(ddy)?[Math.sign(ddx),0]:[0,Math.sign(ddy)]);
  if(!dir[0]&&!dir[1])dir=[0,-1];
  const out=[];
  for(const z of zonesOf(sk))for(const[px,py]of z.pat){
   let ox=px,oy=py;
-  if(sk.rot){if(dir[0]==1){ox=-py;oy=px;}else if(dir[0]==-1){ox=py;oy=-px;}else if(dir[1]==1){ox=-px;oy=-py;}}
+  if(!sk.fix){if(dir[0]==1){ox=-py;oy=px;}else if(dir[0]==-1){ox=py;oy=-px;}else if(dir[1]==1){ox=-px;oy=-py;}}
   const x=base.x+ox,y=base.y+oy;
   if(x>=0&&y>=0&&x<W&&y<=CY)out.push({x,y,pw:z.pw,z:z.id});
  }
  return out;
 }
 // 技の処理：shape（single／cross／area／custom／line／chain）ごとに当たる敵を集めて、1体ずつダメージ計算する
-function skill(a,t){
+function skill(a,t,dd){
  const sk=a.skill,sh=sk.shape||'single';
  if(sk.target&&sk.target!='enemy'){lg(sk.name+'：対象タイプ「'+sk.target+'」はまだゲームに反映されません');return;}
  a.sp-=sk.cost;faceTo(a,t);const d=man(a,t);
@@ -210,7 +212,7 @@ function skill(a,t){
  else if(sh=='chain'){const f=eAt(t.x,t.y);
   if(f){const ch=[f];let cur=f;while(ch.length<(sk.chain||3)){const nx=E.filter(e=>!ch.includes(e)&&man(e,cur)<=2).sort((p,q)=>man(p,cur)-man(q,cur))[0];if(!nx)break;ch.push(nx);cur=nx;}
    hits=ch.map(e=>({e,pw:100,z:'A'}));}}
- else{const seen=new Set();for(const c of cellsOf(a,sk,t)){const e=eAt(c.x,c.y);if(e&&!seen.has(e)){seen.add(e);hits.push({e,pw:c.pw,z:c.z});}}}
+ else{const seen=new Set();for(const c of cellsOf(a,sk,t,dd)){const e=eAt(c.x,c.y);if(e&&!seen.has(e)){seen.add(e);hits.push({e,pw:c.pw,z:c.z});}}}
  if(!hits.length)lg('（当たった敵はいない）');
  const multi=(sk.zones||[]).length>1;
  for(const h of hits)if(!over)hitEnemy(a,h.e,sk,h.pw,multi?'範囲'+h.z:'',h.z);
@@ -230,7 +232,7 @@ async function run(){
  for(const a of[...[...U].sort((p,q)=>agiOf(q)-agiOf(p)),...[...F].sort((p,q)=>agiOf(q)-agiOf(p))]){
   if(over)break;if(!alive(a))continue;
   if(au.has(a))auto(a);
-  else{const p=plan.get(a);if(p){mv(a,p.path);if(p.sk&&a.sp>=cost(a))skill(a,p.t);else atk(a,p.t);}}
+  else{const p=plan.get(a);if(p){mv(a,p.path);if(p.sk&&a.sp>=cost(a))skill(a,p.t,p.dir);else atk(a,p.t);}}
   acted.add(a);tick();draw();await sl(300);
  }
  for(const b of[...B]){if(over)break;if(!B.includes(b))continue;let did=0;
